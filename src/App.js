@@ -1,7 +1,5 @@
-import React, { useState, createContext, useContext } from 'react';
-import { BrowserRouter as Router, Routes, Route, NavLink, Navigate, useNavigate } from 'react-router-dom';
-
-const AppContext = createContext();
+import React, { useState } from 'react';
+import './index.css'; // Ensure index.css is imported
 
 // ---------- Seed Data ----------
 const initialFarmers = [
@@ -56,292 +54,66 @@ const initialTransactions = [
     },
 ];
 
-// ---------- Auth Context ----------
-function AuthProvider({ children }) {
-    const [user, setUser] = useState(null);
-
-    const login = (username) => {
-        setUser({ username });
-    };
-
-    const register = (username) => {
-        setUser({ username });
-    };
-
-    const logout = () => {
-        setUser(null);
-    };
-
+// ---------- Helper Components ----------
+function Stat({ title, value }) {
     return (
-        <AppContext.Provider value={{ user, login, register, logout }}>
-            {children}
-        </AppContext.Provider>
+        <div className="stat">
+            <h3>{title}</h3>
+            <p>{value}</p>
+        </div>
     );
 }
 
-// ---------- Data Context (with CRUD) ----------
-function DataProvider({ children }) {
-    const [farmers, setFarmers] = useState(initialFarmers);
-    const [kitchens, setKitchens] = useState(initialKitchens);
-    const [stores, setStores] = useState(initialStores);
-    const [marketers, setMarketers] = useState(initialMarketers);
-    const [investments, setInvestments] = useState(initialInvestments);
-    const [productions, setProductions] = useState(initialProductions);
-    const [sales, setSales] = useState(initialSales);
-    const [transactions, setTransactions] = useState(initialTransactions);
+function Sidebar({ user, onNavigate, onLogout }) {
+    const menuItems = [
+        { key: 'dashboard', label: 'Dashboard' },
+        { key: 'entities', label: 'Entities' },
+        { key: 'investments', label: 'Investments' },
+        { key: 'production', label: 'Production' },
+        { key: 'sales', label: 'Sales' },
+        { key: 'transactions', label: 'Transactions' },
+    ];
 
-    // Generic CRUD for entities
-    const createEntity = (type, data) => {
-        const id = Date.now() + Math.random();
-        let description = `${type} registered: ${data.name}`;
-
-        switch (type) {
-            case 'Farmer':
-                setFarmers([...farmers, { id, name: data.name, produce: data.produce, status: 'Active' }]);
-                break;
-            case 'Kitchen':
-                setKitchens([...kitchens, { id, name: data.name, cuisine: data.cuisine, status: 'Active' }]);
-                break;
-            case 'Store':
-                setStores([...stores, { id, name: data.name, location: data.location, status: 'Active' }]);
-                break;
-            case 'Marketer':
-                setMarketers([...marketers, { id, name: data.name, specialty: data.specialty, status: 'Active' }]);
-                break;
-            default:
-                break;
-        }
-
-        setTransactions([...transactions, { id, type: 'Registration', description, amount: 0, date: new Date().toLocaleDateString() }]);
-    };
-
-    const updateEntity = (type, id, data) => {
-        switch (type) {
-            case 'Farmer':
-                setFarmers(farmers.map(f => f.id === id ? { ...f, ...data } : f));
-                break;
-            case 'Kitchen':
-                setKitchens(kitchens.map(k => k.id === id ? { ...k, ...data } : k));
-                break;
-            case 'Store':
-                setStores(stores.map(s => s.id === id ? { ...s, ...data } : s));
-                break;
-            case 'Marketer':
-                setMarketers(marketers.map(m => m.id === id ? { ...m, ...data } : m));
-                break;
-            default:
-                break;
-        }
-    };
-
-    const deleteEntity = (type, id) => {
-        switch (type) {
-            case 'Farmer':
-                setFarmers(farmers.filter(f => f.id !== id));
-                break;
-            case 'Kitchen':
-                setKitchens(kitchens.filter(k => k.id !== id));
-                break;
-            case 'Store':
-                setStores(stores.filter(s => s.id !== id));
-                break;
-            case 'Marketer':
-                setMarketers(marketers.filter(m => m.id !== id));
-                break;
-            default:
-                break;
-        }
-    };
-
-    const invest = (investorName, farmerId, amount) => {
-        const farmer = farmers.find((f) => f.id === Number(farmerId));
-        const totalReturn = amount * 1.2; // 20% return for demo
-        const newInvestment = {
-            id: Date.now() + Math.random(),
-            investorName,
-            farmerId: Number(farmerId),
-            amount: Number(amount),
-            totalReturn,
-            paidBack: 0,
-            status: 'active',
-        };
-        setInvestments([...investments, newInvestment]);
-        setTransactions([...transactions, {
-            id: Date.now() + Math.random(),
-            type: 'Investment',
-            description: `${investorName} invested $${amount} in ${farmer?.name || 'Unknown Farmer'}`,
-            amount: Number(amount),
-            date: new Date().toLocaleDateString(),
-        }]);
-    };
-
-    const deleteInvestment = (id) => {
-        setInvestments(investments.filter(inv => inv.id !== id));
-    };
-
-    const recordProduction = (farmerId, produce, quantity, unit) => {
-        const farmer = farmers.find((f) => f.id === Number(farmerId));
-        const newProduction = {
-            id: Date.now() + Math.random(),
-            farmerId: Number(farmerId),
-            produce,
-            quantity: Number(quantity),
-            unit,
-            status: 'Harvested',
-        };
-        setProductions([...productions, newProduction]);
-        setTransactions([...transactions, {
-            id: Date.now() + Math.random(),
-            type: 'Production',
-            description: `${farmer?.name || 'Farmer'} produced ${quantity}${unit} of ${produce}`,
-            amount: 0,
-            date: new Date().toLocaleDateString(),
-        }]);
-    };
-
-    const deleteProduction = (id) => {
-        setProductions(productions.filter(p => p.id !== id));
-    };
-
-    const recordSale = (productionId, storeId, marketerId, quantity, unitPrice) => {
-        const production = productions.find((p) => p.id === Number(productionId));
-        const store = stores.find((s) => s.id === Number(storeId));
-        const marketer = marketers.find((m) => m.id === Number(marketerId));
-        const total = Number(quantity) * Number(unitPrice);
-
-        const marketerCommission = total * 0.1;
-        const farmerProfit = total * 0.4;
-        let investorRepayment = total * 0.5;
-
-        const farmerInvestment = investments.find(
-            (inv) => inv.farmerId === production?.farmerId && inv.status === 'active'
-        );
-
-        let updatedInvestments = investments;
-        let investorId = null;
-
-        if (farmerInvestment) {
-            investorId = farmerInvestment.id;
-            const remaining = farmerInvestment.totalReturn - farmerInvestment.paidBack;
-            if (investorRepayment > remaining) investorRepayment = remaining;
-
-            updatedInvestments = investments.map((inv) => {
-                if (inv.id === investorId) {
-                    const newPaidBack = inv.paidBack + investorRepayment;
-                    return {
-                        ...inv,
-                        paidBack: newPaidBack,
-                        status: newPaidBack >= inv.totalReturn ? 'completed' : 'active',
-                    };
-                }
-                return inv;
-            });
-            setInvestments(updatedInvestments);
-        } else {
-            investorRepayment = 0;
-        }
-
-        const newSale = {
-            id: Date.now() + Math.random(),
-            productionId: Number(productionId),
-            storeId: Number(storeId),
-            marketerId: Number(marketerId),
-            quantity: Number(quantity),
-            unitPrice: Number(unitPrice),
-            total,
-            marketerCommission,
-            farmerProfit,
-            investorRepayment,
-            date: new Date().toLocaleDateString(),
-        };
-
-        setSales([...sales, newSale]);
-
-        const newTransactions = [
-            {
-                id: Date.now() + Math.random(),
-                type: 'Sale',
-                description: `Sale of ${quantity} ${production?.unit || 'units'} from ${production?.produce || 'produce'} at ${store?.name || 'Store'}`,
-                amount: total,
-                date: new Date().toLocaleDateString(),
-            },
-            {
-                id: Date.now() + Math.random(),
-                type: 'Marketer Commission',
-                description: `${marketer?.name || 'Marketer'} earned commission`,
-                amount: marketerCommission,
-                date: new Date().toLocaleDateString(),
-            },
-            {
-                id: Date.now() + Math.random(),
-                type: 'Farmer Profit',
-                description: `${production?.farmerId ? farmers.find((f) => f.id === production.farmerId)?.name : 'Farmer'} earned profit`,
-                amount: farmerProfit,
-                date: new Date().toLocaleDateString(),
-            },
-        ];
-
-        if (investorRepayment > 0) {
-            newTransactions.push({
-                id: Date.now() + Math.random(),
-                type: 'Investor Repayment',
-                description: `Repayment for investment #${investorId}`,
-                amount: investorRepayment,
-                date: new Date().toLocaleDateString(),
-            });
-        }
-
-        setTransactions([...transactions, ...newTransactions]);
-    };
-
-    const deleteSale = (id) => {
-        setSales(sales.filter(s => s.id !== id));
-    };
-
-    const value = {
-        farmers,
-        kitchens,
-        stores,
-        marketers,
-        investments,
-        productions,
-        sales,
-        transactions,
-        createEntity,
-        updateEntity,
-        deleteEntity,
-        invest,
-        deleteInvestment,
-        recordProduction,
-        deleteProduction,
-        recordSale,
-        deleteSale,
-    };
-
-    return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+    return (
+        <div className="sidebar">
+            <h2>AFCTA Demo</h2>
+            {menuItems.map((item) => (
+                <button
+                    key={item.key}
+                    onClick={() => onNavigate(item.key)}
+                    style={{ display: 'block', width: '100%', textAlign: 'left', background: 'none', color: '#cbd5e1', padding: '10px 15px', borderRadius: '8px', marginBottom: '5px' }}
+                >
+                    {item.label}
+                </button>
+            ))}
+            <button onClick={onLogout} style={{ marginTop: '20px', width: '100%', background: '#ef4444', color: 'white' }}>
+                Logout ({user?.username})
+            </button>
+        </div>
+    );
 }
 
-// ---------- Auth Page ----------
-function AuthPage() {
-    const { login, register } = useContext(AppContext);
-    const [isLogin, setIsLogin] = useState(true);
+function Layout({ user, onNavigate, onLogout, children }) {
+    return (
+        <div className="app">
+            <Sidebar user={user} onNavigate={onNavigate} onLogout={onLogout} />
+            <div className="main">{children}</div>
+        </div>
+    );
+}
+
+function LoginPage({ onLogin, onGoRegister }) {
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
-    const navigate = useNavigate();
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        if (isLogin) {
-            login(username);
-        } else {
-            register(username);
-        }
-        navigate('/');
+        onLogin(username);
     };
 
     return (
         <div className="auth-container">
-            <h2>{isLogin ? 'Login' : 'Register'}</h2>
+            <h2>Login</h2>
             <form onSubmit={handleSubmit}>
                 <div className="form-group">
                     <label>Username</label>
@@ -351,69 +123,52 @@ function AuthPage() {
                     <label>Password</label>
                     <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
                 </div>
-                <button type="submit" style={{ width: '100%' }}>
-                    {isLogin ? 'Login' : 'Register'}
-                </button>
+                <button type="submit" style={{ width: '100%' }}>Login</button>
             </form>
-            <div className="toggle">
-                {isLogin ? "Don't have an account? " : "Already have an account? "}
-                <span onClick={() => setIsLogin(!isLogin)}>
-                    {isLogin ? 'Register' : 'Login'}
+            <div className="toggle" style={{ marginTop: '15px', color: '#94a3b8' }}>
+                Don't have an account?{' '}
+                <span style={{ color: '#38bdf8', cursor: 'pointer', fontWeight: 'bold' }} onClick={onGoRegister}>
+                    Register
                 </span>
             </div>
         </div>
     );
 }
 
-// ---------- Layout (Sidebar + Main) ----------
-function Layout({ children }) {
-    const { user, logout } = useContext(AppContext);
-    const navigate = useNavigate();
+function RegisterPage({ onRegister, onGoLogin }) {
+    const [username, setUsername] = useState('');
+    const [password, setPassword] = useState('');
 
-    const handleLogout = () => {
-        logout();
-        navigate('/login');
+    const handleSubmit = (e) => {
+        e.preventDefault();
+        onRegister(username);
     };
 
     return (
-        <div className="app">
-            <div className="sidebar">
-                <h2>AFCTA Demo</h2>
-                <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : '')}>
-                    Dashboard
-                </NavLink>
-                <NavLink to="/entities" className={({ isActive }) => (isActive ? 'active' : '')}>
-                    Entities
-                </NavLink>
-                <NavLink to="/investments" className={({ isActive }) => (isActive ? 'active' : '')}>
-                    Investments
-                </NavLink>
-                <NavLink to="/production" className={({ isActive }) => (isActive ? 'active' : '')}>
-                    Production
-                </NavLink>
-                <NavLink to="/sales" className={({ isActive }) => (isActive ? 'active' : '')}>
-                    Sales
-                </NavLink>
-                <NavLink to="/transactions" className={({ isActive }) => (isActive ? 'active' : '')}>
-                    Transactions
-                </NavLink>
-                <button onClick={handleLogout}>Logout ({user?.username})</button>
+        <div className="auth-container">
+            <h2>Register</h2>
+            <form onSubmit={handleSubmit}>
+                <div className="form-group">
+                    <label>Username</label>
+                    <input value={username} onChange={(e) => setUsername(e.target.value)} required />
+                </div>
+                <div className="form-group">
+                    <label>Password</label>
+                    <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+                </div>
+                <button type="submit" style={{ width: '100%' }}>Register</button>
+            </form>
+            <div className="toggle" style={{ marginTop: '15px', color: '#94a3b8' }}>
+                Already have an account?{' '}
+                <span style={{ color: '#38bdf8', cursor: 'pointer', fontWeight: 'bold' }} onClick={onGoLogin}>
+                    Login
+                </span>
             </div>
-            <div className="main">{children}</div>
         </div>
     );
 }
 
-// ---------- Protected Route Wrapper ----------
-function ProtectedRoute({ children }) {
-    const { user } = useContext(AppContext);
-    return user ? children : <Navigate to="/login" />;
-}
-
-// ---------- Dashboard ----------
-function Dashboard() {
-    const { investments, sales, transactions, farmers } = useContext(AppContext);
-
+function Dashboard({ investments, sales, transactions, farmers }) {
     const totalInvested = investments.reduce((sum, i) => sum + i.amount, 0);
     const totalRepaid = investments.reduce((sum, i) => sum + i.paidBack, 0);
     const totalSales = sales.reduce((sum, s) => sum + s.total, 0);
@@ -426,26 +181,11 @@ function Dashboard() {
         <div>
             <h1 style={{ marginBottom: '20px' }}>Overview Dashboard</h1>
             <div className="grid">
-                <div className="stat">
-                    <h3>Total Invested</h3>
-                    <p>${totalInvested}</p>
-                </div>
-                <div className="stat">
-                    <h3>Total Repaid</h3>
-                    <p>${totalRepaid}</p>
-                </div>
-                <div className="stat">
-                    <h3>Total Sales</h3>
-                    <p>${totalSales}</p>
-                </div>
-                <div className="stat">
-                    <h3>Farmer Profit</h3>
-                    <p>${totalFarmerProfit}</p>
-                </div>
-                <div className="stat">
-                    <h3>Active Farmers</h3>
-                    <p>{activeFarmers}</p>
-                </div>
+                <Stat title="Total Invested" value={`$${totalInvested}`} />
+                <Stat title="Total Repaid" value={`$${totalRepaid}`} />
+                <Stat title="Total Sales" value={`$${totalSales}`} />
+                <Stat title="Farmer Profit" value={`$${totalFarmerProfit}`} />
+                <Stat title="Active Farmers" value={activeFarmers} />
             </div>
 
             <div className="card">
@@ -475,13 +215,7 @@ function Dashboard() {
     );
 }
 
-// ---------- Entities Page (CRUD for Farmers, Kitchens, Stores, Marketers) ----------
-function EntitiesPage() {
-    const {
-        farmers, kitchens, stores, marketers,
-        createEntity, updateEntity, deleteEntity,
-    } = useContext(AppContext);
-
+function EntitiesPage({ farmers, kitchens, stores, marketers, createEntity, updateEntity, deleteEntity }) {
     const [type, setType] = useState('Farmer');
     const [editingId, setEditingId] = useState(null);
     const [form, setForm] = useState({
@@ -694,9 +428,7 @@ function EntitiesPage() {
     );
 }
 
-// ---------- Investments Page ----------
-function InvestmentsPage() {
-    const { farmers, investments, invest, deleteInvestment } = useContext(AppContext);
+function InvestmentsPage({ farmers, investments, invest, deleteInvestment }) {
     const [investorName, setInvestorName] = useState('');
     const [farmerId, setFarmerId] = useState('');
     const [amount, setAmount] = useState('');
@@ -786,9 +518,7 @@ function InvestmentsPage() {
     );
 }
 
-// ---------- Production Page ----------
-function ProductionPage() {
-    const { farmers, productions, recordProduction, deleteProduction } = useContext(AppContext);
+function ProductionPage({ farmers, productions, recordProduction, deleteProduction }) {
     const [farmerId, setFarmerId] = useState('');
     const [produce, setProduce] = useState('');
     const [quantity, setQuantity] = useState('');
@@ -875,11 +605,7 @@ function ProductionPage() {
     );
 }
 
-// ---------- Sales Page ----------
-function SalesPage() {
-    const {
-        productions, stores, marketers, farmers, sales, recordSale, deleteSale,
-    } = useContext(AppContext);
+function SalesPage({ productions, stores, marketers, farmers, sales, recordSale, deleteSale }) {
     const [productionId, setProductionId] = useState('');
     const [storeId, setStoreId] = useState('');
     const [marketerId, setMarketerId] = useState('');
@@ -993,10 +719,7 @@ function SalesPage() {
     );
 }
 
-// ---------- Transactions Page ----------
-function TransactionsPage() {
-    const { transactions } = useContext(AppContext);
-
+function TransactionsPage({ transactions }) {
     return (
         <div>
             <h1 style={{ marginBottom: '20px' }}>Transactions</h1>
@@ -1026,79 +749,316 @@ function TransactionsPage() {
     );
 }
 
-// ---------- Main App Component ----------
+// ---------- Main App ----------
 function App() {
-    return (
-        <Router>
-            <AuthProvider>
-                <DataProvider>
-                    <Routes>
-                        <Route path="/login" element={<AuthPage />} />
-                        <Route
-                            path="/"
-                            element={
-                                <ProtectedRoute>
-                                    <Layout>
-                                        <Dashboard />
-                                    </Layout>
-                                </ProtectedRoute>
-                            }
+    const [currentPage, setCurrentPage] = useState('login');
+    const [user, setUser] = useState(null);
+
+    const [farmers, setFarmers] = useState(initialFarmers);
+    const [kitchens, setKitchens] = useState(initialKitchens);
+    const [stores, setStores] = useState(initialStores);
+    const [marketers, setMarketers] = useState(initialMarketers);
+    const [investments, setInvestments] = useState(initialInvestments);
+    const [productions, setProductions] = useState(initialProductions);
+    const [sales, setSales] = useState(initialSales);
+    const [transactions, setTransactions] = useState(initialTransactions);
+
+    const login = (username) => {
+        setUser({ username });
+        setCurrentPage('dashboard');
+    };
+
+    const register = (username) => {
+        setUser({ username });
+        setCurrentPage('dashboard');
+    };
+
+    const logout = () => {
+        setUser(null);
+        setCurrentPage('login');
+    };
+
+    const createEntity = (type, data) => {
+        const id = Date.now() + Math.random();
+        let description = `${type} registered: ${data.name}`;
+
+        switch (type) {
+            case 'Farmer':
+                setFarmers([...farmers, { id, name: data.name, produce: data.produce, status: 'Active' }]);
+                break;
+            case 'Kitchen':
+                setKitchens([...kitchens, { id, name: data.name, cuisine: data.cuisine, status: 'Active' }]);
+                break;
+            case 'Store':
+                setStores([...stores, { id, name: data.name, location: data.location, status: 'Active' }]);
+                break;
+            case 'Marketer':
+                setMarketers([...marketers, { id, name: data.name, specialty: data.specialty, status: 'Active' }]);
+                break;
+            default:
+                break;
+        }
+
+        setTransactions([...transactions, { id, type: 'Registration', description, amount: 0, date: new Date().toLocaleDateString() }]);
+    };
+
+    const updateEntity = (type, id, data) => {
+        switch (type) {
+            case 'Farmer':
+                setFarmers(farmers.map(f => f.id === id ? { ...f, ...data } : f));
+                break;
+            case 'Kitchen':
+                setKitchens(kitchens.map(k => k.id === id ? { ...k, ...data } : k));
+                break;
+            case 'Store':
+                setStores(stores.map(s => s.id === id ? { ...s, ...data } : s));
+                break;
+            case 'Marketer':
+                setMarketers(marketers.map(m => m.id === id ? { ...m, ...data } : m));
+                break;
+            default:
+                break;
+        }
+    };
+
+    const deleteEntity = (type, id) => {
+        switch (type) {
+            case 'Farmer':
+                setFarmers(farmers.filter(f => f.id !== id));
+                break;
+            case 'Kitchen':
+                setKitchens(kitchens.filter(k => k.id !== id));
+                break;
+            case 'Store':
+                setStores(stores.filter(s => s.id !== id));
+                break;
+            case 'Marketer':
+                setMarketers(marketers.filter(m => m.id !== id));
+                break;
+            default:
+                break;
+        }
+    };
+
+    const invest = (investorName, farmerId, amount) => {
+        const farmer = farmers.find((f) => f.id === Number(farmerId));
+        const totalReturn = amount * 1.2;
+        const newInvestment = {
+            id: Date.now() + Math.random(),
+            investorName,
+            farmerId: Number(farmerId),
+            amount: Number(amount),
+            totalReturn,
+            paidBack: 0,
+            status: 'active',
+        };
+        setInvestments([...investments, newInvestment]);
+        setTransactions([...transactions, {
+            id: Date.now() + Math.random(),
+            type: 'Investment',
+            description: `${investorName} invested $${amount} in ${farmer?.name || 'Unknown Farmer'}`,
+            amount: Number(amount),
+            date: new Date().toLocaleDateString(),
+        }]);
+    };
+
+    const deleteInvestment = (id) => {
+        setInvestments(investments.filter(inv => inv.id !== id));
+    };
+
+    const recordProduction = (farmerId, produce, quantity, unit) => {
+        const farmer = farmers.find((f) => f.id === Number(farmerId));
+        const newProduction = {
+            id: Date.now() + Math.random(),
+            farmerId: Number(farmerId),
+            produce,
+            quantity: Number(quantity),
+            unit,
+            status: 'Harvested',
+        };
+        setProductions([...productions, newProduction]);
+        setTransactions([...transactions, {
+            id: Date.now() + Math.random(),
+            type: 'Production',
+            description: `${farmer?.name || 'Farmer'} produced ${quantity}${unit} of ${produce}`,
+            amount: 0,
+            date: new Date().toLocaleDateString(),
+        }]);
+    };
+
+    const deleteProduction = (id) => {
+        setProductions(productions.filter(p => p.id !== id));
+    };
+
+    const recordSale = (productionId, storeId, marketerId, quantity, unitPrice) => {
+        const production = productions.find((p) => p.id === Number(productionId));
+        const store = stores.find((s) => s.id === Number(storeId));
+        const marketer = marketers.find((m) => m.id === Number(marketerId));
+        const total = Number(quantity) * Number(unitPrice);
+
+        const marketerCommission = total * 0.1;
+        const farmerProfit = total * 0.4;
+        let investorRepayment = total * 0.5;
+
+        const farmerInvestment = investments.find(
+            (inv) => inv.farmerId === production?.farmerId && inv.status === 'active'
+        );
+
+        let updatedInvestments = investments;
+        let investorId = null;
+
+        if (farmerInvestment) {
+            investorId = farmerInvestment.id;
+            const remaining = farmerInvestment.totalReturn - farmerInvestment.paidBack;
+            if (investorRepayment > remaining) investorRepayment = remaining;
+
+            updatedInvestments = investments.map((inv) => {
+                if (inv.id === investorId) {
+                    const newPaidBack = inv.paidBack + investorRepayment;
+                    return {
+                        ...inv,
+                        paidBack: newPaidBack,
+                        status: newPaidBack >= inv.totalReturn ? 'completed' : 'active',
+                    };
+                }
+                return inv;
+            });
+            setInvestments(updatedInvestments);
+        } else {
+            investorRepayment = 0;
+        }
+
+        const newSale = {
+            id: Date.now() + Math.random(),
+            productionId: Number(productionId),
+            storeId: Number(storeId),
+            marketerId: Number(marketerId),
+            quantity: Number(quantity),
+            unitPrice: Number(unitPrice),
+            total,
+            marketerCommission,
+            farmerProfit,
+            investorRepayment,
+            date: new Date().toLocaleDateString(),
+        };
+
+        setSales([...sales, newSale]);
+
+        const newTransactions = [
+            {
+                id: Date.now() + Math.random(),
+                type: 'Sale',
+                description: `Sale of ${quantity} ${production?.unit || 'units'} from ${production?.produce || 'produce'} at ${store?.name || 'Store'}`,
+                amount: total,
+                date: new Date().toLocaleDateString(),
+            },
+            {
+                id: Date.now() + Math.random(),
+                type: 'Marketer Commission',
+                description: `${marketer?.name || 'Marketer'} earned commission`,
+                amount: marketerCommission,
+                date: new Date().toLocaleDateString(),
+            },
+            {
+                id: Date.now() + Math.random(),
+                type: 'Farmer Profit',
+                description: `${production?.farmerId ? farmers.find((f) => f.id === production.farmerId)?.name : 'Farmer'} earned profit`,
+                amount: farmerProfit,
+                date: new Date().toLocaleDateString(),
+            },
+        ];
+
+        if (investorRepayment > 0) {
+            newTransactions.push({
+                id: Date.now() + Math.random(),
+                type: 'Investor Repayment',
+                description: `Repayment for investment #${investorId}`,
+                amount: investorRepayment,
+                date: new Date().toLocaleDateString(),
+            });
+        }
+
+        setTransactions([...transactions, ...newTransactions]);
+    };
+
+    const deleteSale = (id) => {
+        setSales(sales.filter(s => s.id !== id));
+    };
+
+    const renderPage = () => {
+        switch (currentPage) {
+            case 'login':
+                return <LoginPage onLogin={login} onGoRegister={() => setCurrentPage('register')} />;
+            case 'register':
+                return <RegisterPage onRegister={register} onGoLogin={() => setCurrentPage('login')} />;
+            case 'dashboard':
+                return (
+                    <Layout user={user} onNavigate={setCurrentPage} onLogout={logout}>
+                        <Dashboard investments={investments} sales={sales} transactions={transactions} farmers={farmers} />
+                    </Layout>
+                );
+            case 'entities':
+                return (
+                    <Layout user={user} onNavigate={setCurrentPage} onLogout={logout}>
+                        <EntitiesPage
+                            farmers={farmers}
+                            kitchens={kitchens}
+                            stores={stores}
+                            marketers={marketers}
+                            createEntity={createEntity}
+                            updateEntity={updateEntity}
+                            deleteEntity={deleteEntity}
                         />
-                        <Route
-                            path="/entities"
-                            element={
-                                <ProtectedRoute>
-                                    <Layout>
-                                        <EntitiesPage />
-                                    </Layout>
-                                </ProtectedRoute>
-                            }
+                    </Layout>
+                );
+            case 'investments':
+                return (
+                    <Layout user={user} onNavigate={setCurrentPage} onLogout={logout}>
+                        <InvestmentsPage
+                            farmers={farmers}
+                            investments={investments}
+                            invest={invest}
+                            deleteInvestment={deleteInvestment}
                         />
-                        <Route
-                            path="/investments"
-                            element={
-                                <ProtectedRoute>
-                                    <Layout>
-                                        <InvestmentsPage />
-                                    </Layout>
-                                </ProtectedRoute>
-                            }
+                    </Layout>
+                );
+            case 'production':
+                return (
+                    <Layout user={user} onNavigate={setCurrentPage} onLogout={logout}>
+                        <ProductionPage
+                            farmers={farmers}
+                            productions={productions}
+                            recordProduction={recordProduction}
+                            deleteProduction={deleteProduction}
                         />
-                        <Route
-                            path="/production"
-                            element={
-                                <ProtectedRoute>
-                                    <Layout>
-                                        <ProductionPage />
-                                    </Layout>
-                                </ProtectedRoute>
-                            }
+                    </Layout>
+                );
+            case 'sales':
+                return (
+                    <Layout user={user} onNavigate={setCurrentPage} onLogout={logout}>
+                        <SalesPage
+                            productions={productions}
+                            stores={stores}
+                            marketers={marketers}
+                            farmers={farmers}
+                            sales={sales}
+                            recordSale={recordSale}
+                            deleteSale={deleteSale}
                         />
-                        <Route
-                            path="/sales"
-                            element={
-                                <ProtectedRoute>
-                                    <Layout>
-                                        <SalesPage />
-                                    </Layout>
-                                </ProtectedRoute>
-                            }
-                        />
-                        <Route
-                            path="/transactions"
-                            element={
-                                <ProtectedRoute>
-                                    <Layout>
-                                        <TransactionsPage />
-                                    </Layout>
-                                </ProtectedRoute>
-                            }
-                        />
-                    </Routes>
-                </DataProvider>
-            </AuthProvider>
-        </Router>
-    );
+                    </Layout>
+                );
+            case 'transactions':
+                return (
+                    <Layout user={user} onNavigate={setCurrentPage} onLogout={logout}>
+                        <TransactionsPage transactions={transactions} />
+                    </Layout>
+                );
+            default:
+                return <LoginPage onLogin={login} onGoRegister={() => setCurrentPage('register')} />;
+        }
+    };
+
+    return <div>{renderPage()}</div>;
 }
 
 export default App;

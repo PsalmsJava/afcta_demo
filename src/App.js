@@ -1,18 +1,9 @@
 import React, { useState, createContext, useContext } from 'react';
-import { BrowserRouter as Router, Routes, Route, NavLink } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, NavLink, Navigate, useNavigate } from 'react-router-dom';
 
 const AppContext = createContext();
 
-// ---------- Initial Seed Data ----------
-const initialBranches = [
-    'Africa Kitchen',
-    'Sports',
-    'Farmers',
-    'Stores',
-    'Marketers',
-    'Schools',
-];
-
+// ---------- Seed Data ----------
 const initialFarmers = [
     { id: 1, name: 'Green Acres Farm', produce: 'Maize', status: 'Active' },
     { id: 2, name: 'Sunrise Poultry', produce: 'Eggs', status: 'Active' },
@@ -65,8 +56,31 @@ const initialTransactions = [
     },
 ];
 
-// ---------- App Provider ----------
-function AppProvider({ children }) {
+// ---------- Auth Context ----------
+function AuthProvider({ children }) {
+    const [user, setUser] = useState(null);
+
+    const login = (username) => {
+        setUser({ username });
+    };
+
+    const register = (username) => {
+        setUser({ username });
+    };
+
+    const logout = () => {
+        setUser(null);
+    };
+
+    return (
+        <AppContext.Provider value={{ user, login, register, logout }}>
+            {children}
+        </AppContext.Provider>
+    );
+}
+
+// ---------- Data Context (with CRUD) ----------
+function DataProvider({ children }) {
     const [farmers, setFarmers] = useState(initialFarmers);
     const [kitchens, setKitchens] = useState(initialKitchens);
     const [stores, setStores] = useState(initialStores);
@@ -76,10 +90,8 @@ function AppProvider({ children }) {
     const [sales, setSales] = useState(initialSales);
     const [transactions, setTransactions] = useState(initialTransactions);
 
-    const branches = initialBranches;
-
-    // Register any entity type
-    const registerEntity = (type, data) => {
+    // Generic CRUD for entities
+    const createEntity = (type, data) => {
         const id = Date.now() + Math.random();
         let description = `${type} registered: ${data.name}`;
 
@@ -100,19 +112,47 @@ function AppProvider({ children }) {
                 break;
         }
 
-        setTransactions([
-            ...transactions,
-            {
-                id: Date.now() + Math.random(),
-                type: 'Registration',
-                description,
-                amount: 0,
-                date: new Date().toLocaleDateString(),
-            },
-        ]);
+        setTransactions([...transactions, { id, type: 'Registration', description, amount: 0, date: new Date().toLocaleDateString() }]);
     };
 
-    // Investor invests in a farmer
+    const updateEntity = (type, id, data) => {
+        switch (type) {
+            case 'Farmer':
+                setFarmers(farmers.map(f => f.id === id ? { ...f, ...data } : f));
+                break;
+            case 'Kitchen':
+                setKitchens(kitchens.map(k => k.id === id ? { ...k, ...data } : k));
+                break;
+            case 'Store':
+                setStores(stores.map(s => s.id === id ? { ...s, ...data } : s));
+                break;
+            case 'Marketer':
+                setMarketers(marketers.map(m => m.id === id ? { ...m, ...data } : m));
+                break;
+            default:
+                break;
+        }
+    };
+
+    const deleteEntity = (type, id) => {
+        switch (type) {
+            case 'Farmer':
+                setFarmers(farmers.filter(f => f.id !== id));
+                break;
+            case 'Kitchen':
+                setKitchens(kitchens.filter(k => k.id !== id));
+                break;
+            case 'Store':
+                setStores(stores.filter(s => s.id !== id));
+                break;
+            case 'Marketer':
+                setMarketers(marketers.filter(m => m.id !== id));
+                break;
+            default:
+                break;
+        }
+    };
+
     const invest = (investorName, farmerId, amount) => {
         const farmer = farmers.find((f) => f.id === Number(farmerId));
         const totalReturn = amount * 1.2; // 20% return for demo
@@ -126,19 +166,19 @@ function AppProvider({ children }) {
             status: 'active',
         };
         setInvestments([...investments, newInvestment]);
-        setTransactions([
-            ...transactions,
-            {
-                id: Date.now() + Math.random(),
-                type: 'Investment',
-                description: `${investorName} invested $${amount} in ${farmer?.name || 'Unknown Farmer'}`,
-                amount: Number(amount),
-                date: new Date().toLocaleDateString(),
-            },
-        ]);
+        setTransactions([...transactions, {
+            id: Date.now() + Math.random(),
+            type: 'Investment',
+            description: `${investorName} invested $${amount} in ${farmer?.name || 'Unknown Farmer'}`,
+            amount: Number(amount),
+            date: new Date().toLocaleDateString(),
+        }]);
     };
 
-    // Farmer records a production/harvest
+    const deleteInvestment = (id) => {
+        setInvestments(investments.filter(inv => inv.id !== id));
+    };
+
     const recordProduction = (farmerId, produce, quantity, unit) => {
         const farmer = farmers.find((f) => f.id === Number(farmerId));
         const newProduction = {
@@ -150,31 +190,29 @@ function AppProvider({ children }) {
             status: 'Harvested',
         };
         setProductions([...productions, newProduction]);
-        setTransactions([
-            ...transactions,
-            {
-                id: Date.now() + Math.random(),
-                type: 'Production',
-                description: `${farmer?.name || 'Farmer'} produced ${quantity}${unit} of ${produce}`,
-                amount: 0,
-                date: new Date().toLocaleDateString(),
-            },
-        ]);
+        setTransactions([...transactions, {
+            id: Date.now() + Math.random(),
+            type: 'Production',
+            description: `${farmer?.name || 'Farmer'} produced ${quantity}${unit} of ${produce}`,
+            amount: 0,
+            date: new Date().toLocaleDateString(),
+        }]);
     };
 
-    // Record a sale from a production through a store by a marketer
+    const deleteProduction = (id) => {
+        setProductions(productions.filter(p => p.id !== id));
+    };
+
     const recordSale = (productionId, storeId, marketerId, quantity, unitPrice) => {
         const production = productions.find((p) => p.id === Number(productionId));
         const store = stores.find((s) => s.id === Number(storeId));
         const marketer = marketers.find((m) => m.id === Number(marketerId));
         const total = Number(quantity) * Number(unitPrice);
 
-        // Distribution percentages (demo)
         const marketerCommission = total * 0.1;
         const farmerProfit = total * 0.4;
         let investorRepayment = total * 0.5;
 
-        // Find active investment for the farmer of this production
         const farmerInvestment = investments.find(
             (inv) => inv.farmerId === production?.farmerId && inv.status === 'active'
         );
@@ -256,8 +294,11 @@ function AppProvider({ children }) {
         setTransactions([...transactions, ...newTransactions]);
     };
 
+    const deleteSale = (id) => {
+        setSales(sales.filter(s => s.id !== id));
+    };
+
     const value = {
-        branches,
         farmers,
         kitchens,
         stores,
@@ -266,17 +307,74 @@ function AppProvider({ children }) {
         productions,
         sales,
         transactions,
-        registerEntity,
+        createEntity,
+        updateEntity,
+        deleteEntity,
         invest,
+        deleteInvestment,
         recordProduction,
+        deleteProduction,
         recordSale,
+        deleteSale,
     };
 
     return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 
-// ---------- Layout ----------
+// ---------- Auth Page ----------
+function AuthPage() {
+    const { login, register } = useContext(AppContext);
+    const [isLogin, setIsLogin] = useState(true);
+    const [username, setUsername] = useState('');
+    const [password, setPassword] = useState('');
+    const navigate = useNavigate();
+
+    const handleSubmit = (e) => {
+        e.preventDefault();
+        if (isLogin) {
+            login(username);
+        } else {
+            register(username);
+        }
+        navigate('/');
+    };
+
+    return (
+        <div className="auth-container">
+            <h2>{isLogin ? 'Login' : 'Register'}</h2>
+            <form onSubmit={handleSubmit}>
+                <div className="form-group">
+                    <label>Username</label>
+                    <input value={username} onChange={(e) => setUsername(e.target.value)} required />
+                </div>
+                <div className="form-group">
+                    <label>Password</label>
+                    <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+                </div>
+                <button type="submit" style={{ width: '100%' }}>
+                    {isLogin ? 'Login' : 'Register'}
+                </button>
+            </form>
+            <div className="toggle">
+                {isLogin ? "Don't have an account? " : "Already have an account? "}
+                <span onClick={() => setIsLogin(!isLogin)}>
+                    {isLogin ? 'Register' : 'Login'}
+                </span>
+            </div>
+        </div>
+    );
+}
+
+// ---------- Layout (Sidebar + Main) ----------
 function Layout({ children }) {
+    const { user, logout } = useContext(AppContext);
+    const navigate = useNavigate();
+
+    const handleLogout = () => {
+        logout();
+        navigate('/login');
+    };
+
     return (
         <div className="app">
             <div className="sidebar">
@@ -285,7 +383,7 @@ function Layout({ children }) {
                     Dashboard
                 </NavLink>
                 <NavLink to="/entities" className={({ isActive }) => (isActive ? 'active' : '')}>
-                    Register Entities
+                    Entities
                 </NavLink>
                 <NavLink to="/investments" className={({ isActive }) => (isActive ? 'active' : '')}>
                     Investments
@@ -299,15 +397,22 @@ function Layout({ children }) {
                 <NavLink to="/transactions" className={({ isActive }) => (isActive ? 'active' : '')}>
                     Transactions
                 </NavLink>
+                <button onClick={handleLogout}>Logout ({user?.username})</button>
             </div>
             <div className="main">{children}</div>
         </div>
     );
 }
 
+// ---------- Protected Route Wrapper ----------
+function ProtectedRoute({ children }) {
+    const { user } = useContext(AppContext);
+    return user ? children : <Navigate to="/login" />;
+}
+
 // ---------- Dashboard ----------
 function Dashboard() {
-    const { farmers, investments, sales, transactions } = useContext(AppContext);
+    const { investments, sales, transactions, farmers } = useContext(AppContext);
 
     const totalInvested = investments.reduce((sum, i) => sum + i.amount, 0);
     const totalRepaid = investments.reduce((sum, i) => sum + i.paidBack, 0);
@@ -370,11 +475,15 @@ function Dashboard() {
     );
 }
 
-// ---------- Entities Registration ----------
+// ---------- Entities Page (CRUD for Farmers, Kitchens, Stores, Marketers) ----------
 function EntitiesPage() {
-    const { branches, farmers, kitchens, stores, marketers, registerEntity } =
-        useContext(AppContext);
+    const {
+        farmers, kitchens, stores, marketers,
+        createEntity, updateEntity, deleteEntity,
+    } = useContext(AppContext);
+
     const [type, setType] = useState('Farmer');
+    const [editingId, setEditingId] = useState(null);
     const [form, setForm] = useState({
         name: '',
         produce: '',
@@ -385,8 +494,34 @@ function EntitiesPage() {
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        registerEntity(type, form);
+        if (editingId) {
+            updateEntity(type, editingId, form);
+            setEditingId(null);
+        } else {
+            createEntity(type, form);
+        }
+        resetForm();
+    };
+
+    const resetForm = () => {
         setForm({ name: '', produce: '', cuisine: '', location: '', specialty: '' });
+        setEditingId(null);
+    };
+
+    const handleEdit = (type, item) => {
+        setType(type);
+        setEditingId(item.id);
+        setForm({
+            name: item.name || '',
+            produce: item.produce || '',
+            cuisine: item.cuisine || '',
+            location: item.location || '',
+            specialty: item.specialty || '',
+        });
+    };
+
+    const handleDelete = (type, id) => {
+        deleteEntity(type, id);
     };
 
     const handleChange = (e) => {
@@ -395,14 +530,14 @@ function EntitiesPage() {
 
     return (
         <div>
-            <h1 style={{ marginBottom: '20px' }}>Register Entities</h1>
+            <h1 style={{ marginBottom: '20px' }}>Entities Management</h1>
 
             <div className="card">
-                <h2 style={{ marginBottom: '15px' }}>New Registration</h2>
+                <h2 style={{ marginBottom: '15px' }}>{editingId ? 'Edit' : 'Add'} Entity</h2>
                 <form onSubmit={handleSubmit}>
                     <div className="form-group">
                         <label>Entity Type</label>
-                        <select value={type} onChange={(e) => setType(e.target.value)}>
+                        <select value={type} onChange={(e) => { setType(e.target.value); resetForm(); }}>
                             <option>Farmer</option>
                             <option>Kitchen</option>
                             <option>Store</option>
@@ -411,71 +546,49 @@ function EntitiesPage() {
                     </div>
                     <div className="form-group">
                         <label>Name</label>
-                        <input
-                            name="name"
-                            value={form.name}
-                            onChange={handleChange}
-                            required
-                        />
+                        <input name="name" value={form.name} onChange={handleChange} required />
                     </div>
 
                     {type === 'Farmer' && (
                         <div className="form-group">
                             <label>Produce</label>
-                            <input
-                                name="produce"
-                                value={form.produce}
-                                onChange={handleChange}
-                                placeholder="e.g., Maize"
-                            />
+                            <input name="produce" value={form.produce} onChange={handleChange} placeholder="e.g., Maize" />
                         </div>
                     )}
                     {type === 'Kitchen' && (
                         <div className="form-group">
                             <label>Cuisine</label>
-                            <input
-                                name="cuisine"
-                                value={form.cuisine}
-                                onChange={handleChange}
-                                placeholder="e.g., Continental"
-                            />
+                            <input name="cuisine" value={form.cuisine} onChange={handleChange} placeholder="e.g., Continental" />
                         </div>
                     )}
                     {type === 'Store' && (
                         <div className="form-group">
                             <label>Location</label>
-                            <input
-                                name="location"
-                                value={form.location}
-                                onChange={handleChange}
-                                placeholder="e.g., Main Market"
-                            />
+                            <input name="location" value={form.location} onChange={handleChange} placeholder="e.g., Main Market" />
                         </div>
                     )}
                     {type === 'Marketer' && (
                         <div className="form-group">
                             <label>Specialty</label>
-                            <input
-                                name="specialty"
-                                value={form.specialty}
-                                onChange={handleChange}
-                                placeholder="e.g., Fresh Produce"
-                            />
+                            <input name="specialty" value={form.specialty} onChange={handleChange} placeholder="e.g., Fresh Produce" />
                         </div>
                     )}
 
-                    <button type="submit">Register {type}</button>
+                    <button type="submit">{editingId ? 'Update' : 'Create'} {type}</button>
+                    {editingId && <button onClick={resetForm} className="danger">Cancel</button>}
                 </form>
             </div>
 
+            {/* Farmers Table */}
             <div className="card">
-                <h2>Registered Farmers</h2>
+                <h2>Farmers</h2>
                 <table>
                     <thead>
                         <tr>
                             <th>Name</th>
                             <th>Produce</th>
                             <th>Status</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -483,8 +596,10 @@ function EntitiesPage() {
                             <tr key={f.id}>
                                 <td>{f.name}</td>
                                 <td>{f.produce}</td>
+                                <td><span className="badge active">{f.status}</span></td>
                                 <td>
-                                    <span className="badge active">{f.status}</span>
+                                    <button onClick={() => handleEdit('Farmer', f)}>Edit</button>
+                                    <button onClick={() => handleDelete('Farmer', f.id)} className="danger">Delete</button>
                                 </td>
                             </tr>
                         ))}
@@ -492,14 +607,16 @@ function EntitiesPage() {
                 </table>
             </div>
 
+            {/* Kitchens Table */}
             <div className="card">
-                <h2>Registered Kitchens</h2>
+                <h2>Kitchens</h2>
                 <table>
                     <thead>
                         <tr>
                             <th>Name</th>
                             <th>Cuisine</th>
                             <th>Status</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -507,8 +624,10 @@ function EntitiesPage() {
                             <tr key={k.id}>
                                 <td>{k.name}</td>
                                 <td>{k.cuisine}</td>
+                                <td><span className="badge active">{k.status}</span></td>
                                 <td>
-                                    <span className="badge active">{k.status}</span>
+                                    <button onClick={() => handleEdit('Kitchen', k)}>Edit</button>
+                                    <button onClick={() => handleDelete('Kitchen', k.id)} className="danger">Delete</button>
                                 </td>
                             </tr>
                         ))}
@@ -516,14 +635,16 @@ function EntitiesPage() {
                 </table>
             </div>
 
+            {/* Stores Table */}
             <div className="card">
-                <h2>Registered Stores</h2>
+                <h2>Stores</h2>
                 <table>
                     <thead>
                         <tr>
                             <th>Name</th>
                             <th>Location</th>
                             <th>Status</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -531,8 +652,10 @@ function EntitiesPage() {
                             <tr key={s.id}>
                                 <td>{s.name}</td>
                                 <td>{s.location}</td>
+                                <td><span className="badge active">{s.status}</span></td>
                                 <td>
-                                    <span className="badge active">{s.status}</span>
+                                    <button onClick={() => handleEdit('Store', s)}>Edit</button>
+                                    <button onClick={() => handleDelete('Store', s.id)} className="danger">Delete</button>
                                 </td>
                             </tr>
                         ))}
@@ -540,14 +663,16 @@ function EntitiesPage() {
                 </table>
             </div>
 
+            {/* Marketers Table */}
             <div className="card">
-                <h2>Registered Marketers</h2>
+                <h2>Marketers</h2>
                 <table>
                     <thead>
                         <tr>
                             <th>Name</th>
                             <th>Specialty</th>
                             <th>Status</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -555,8 +680,10 @@ function EntitiesPage() {
                             <tr key={m.id}>
                                 <td>{m.name}</td>
                                 <td>{m.specialty}</td>
+                                <td><span className="badge active">{m.status}</span></td>
                                 <td>
-                                    <span className="badge active">{m.status}</span>
+                                    <button onClick={() => handleEdit('Marketer', m)}>Edit</button>
+                                    <button onClick={() => handleDelete('Marketer', m.id)} className="danger">Delete</button>
                                 </td>
                             </tr>
                         ))}
@@ -567,9 +694,9 @@ function EntitiesPage() {
     );
 }
 
-// ---------- Investments ----------
+// ---------- Investments Page ----------
 function InvestmentsPage() {
-    const { farmers, investments, invest } = useContext(AppContext);
+    const { farmers, investments, invest, deleteInvestment } = useContext(AppContext);
     const [investorName, setInvestorName] = useState('');
     const [farmerId, setFarmerId] = useState('');
     const [amount, setAmount] = useState('');
@@ -591,35 +718,20 @@ function InvestmentsPage() {
                 <form onSubmit={handleSubmit}>
                     <div className="form-group">
                         <label>Investor Name</label>
-                        <input
-                            value={investorName}
-                            onChange={(e) => setInvestorName(e.target.value)}
-                            required
-                        />
+                        <input value={investorName} onChange={(e) => setInvestorName(e.target.value)} required />
                     </div>
                     <div className="form-group">
                         <label>Farmer</label>
-                        <select
-                            value={farmerId}
-                            onChange={(e) => setFarmerId(e.target.value)}
-                            required
-                        >
+                        <select value={farmerId} onChange={(e) => setFarmerId(e.target.value)} required>
                             <option value="">Select Farmer</option>
                             {farmers.map((f) => (
-                                <option key={f.id} value={f.id}>
-                                    {f.name}
-                                </option>
+                                <option key={f.id} value={f.id}>{f.name}</option>
                             ))}
                         </select>
                     </div>
                     <div className="form-group">
                         <label>Amount ($)</label>
-                        <input
-                            type="number"
-                            value={amount}
-                            onChange={(e) => setAmount(e.target.value)}
-                            required
-                        />
+                        <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} required />
                     </div>
                     <button type="submit">Invest</button>
                 </form>
@@ -637,15 +749,13 @@ function InvestmentsPage() {
                             <th>Paid Back</th>
                             <th>Progress</th>
                             <th>Status</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         {investments.map((inv) => {
                             const farmer = farmers.find((f) => f.id === inv.farmerId);
-                            const progress = Math.min(
-                                100,
-                                (inv.paidBack / inv.totalReturn) * 100
-                            );
+                            const progress = Math.min(100, (inv.paidBack / inv.totalReturn) * 100);
                             return (
                                 <tr key={inv.id}>
                                     <td>{inv.investorName}</td>
@@ -655,19 +765,16 @@ function InvestmentsPage() {
                                     <td>${inv.paidBack}</td>
                                     <td>
                                         <div className="progress-bar">
-                                            <div
-                                                className="progress-fill"
-                                                style={{ width: `${progress}%` }}
-                                            />
+                                            <div className="progress-fill" style={{ width: `${progress}%` }} />
                                         </div>
                                     </td>
                                     <td>
-                                        <span
-                                            className={`badge ${inv.status === 'active' ? 'active' : 'completed'
-                                                }`}
-                                        >
+                                        <span className={`badge ${inv.status === 'active' ? 'active' : 'completed'}`}>
                                             {inv.status}
                                         </span>
+                                    </td>
+                                    <td>
+                                        <button onClick={() => deleteInvestment(inv.id)} className="danger">Delete</button>
                                     </td>
                                 </tr>
                             );
@@ -679,9 +786,9 @@ function InvestmentsPage() {
     );
 }
 
-// ---------- Production ----------
+// ---------- Production Page ----------
 function ProductionPage() {
-    const { farmers, productions, recordProduction } = useContext(AppContext);
+    const { farmers, productions, recordProduction, deleteProduction } = useContext(AppContext);
     const [farmerId, setFarmerId] = useState('');
     const [produce, setProduce] = useState('');
     const [quantity, setQuantity] = useState('');
@@ -704,35 +811,20 @@ function ProductionPage() {
                 <form onSubmit={handleSubmit}>
                     <div className="form-group">
                         <label>Farmer</label>
-                        <select
-                            value={farmerId}
-                            onChange={(e) => setFarmerId(e.target.value)}
-                            required
-                        >
+                        <select value={farmerId} onChange={(e) => setFarmerId(e.target.value)} required>
                             <option value="">Select Farmer</option>
                             {farmers.map((f) => (
-                                <option key={f.id} value={f.id}>
-                                    {f.name}
-                                </option>
+                                <option key={f.id} value={f.id}>{f.name}</option>
                             ))}
                         </select>
                     </div>
                     <div className="form-group">
                         <label>Produce</label>
-                        <input
-                            value={produce}
-                            onChange={(e) => setProduce(e.target.value)}
-                            required
-                        />
+                        <input value={produce} onChange={(e) => setProduce(e.target.value)} required />
                     </div>
                     <div className="form-group">
                         <label>Quantity</label>
-                        <input
-                            type="number"
-                            value={quantity}
-                            onChange={(e) => setQuantity(e.target.value)}
-                            required
-                        />
+                        <input type="number" value={quantity} onChange={(e) => setQuantity(e.target.value)} required />
                     </div>
                     <div className="form-group">
                         <label>Unit</label>
@@ -757,6 +849,7 @@ function ProductionPage() {
                             <th>Quantity</th>
                             <th>Unit</th>
                             <th>Status</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -768,8 +861,9 @@ function ProductionPage() {
                                     <td>{p.produce}</td>
                                     <td>{p.quantity}</td>
                                     <td>{p.unit}</td>
+                                    <td><span className="badge active">{p.status}</span></td>
                                     <td>
-                                        <span className="badge active">{p.status}</span>
+                                        <button onClick={() => deleteProduction(p.id)} className="danger">Delete</button>
                                     </td>
                                 </tr>
                             );
@@ -781,15 +875,10 @@ function ProductionPage() {
     );
 }
 
-// ---------- Sales ----------
+// ---------- Sales Page ----------
 function SalesPage() {
     const {
-        productions,
-        stores,
-        marketers,
-        farmers,
-        sales,
-        recordSale,
+        productions, stores, marketers, farmers, sales, recordSale, deleteSale,
     } = useContext(AppContext);
     const [productionId, setProductionId] = useState('');
     const [storeId, setStoreId] = useState('');
@@ -816,11 +905,7 @@ function SalesPage() {
                 <form onSubmit={handleSubmit}>
                     <div className="form-group">
                         <label>Production</label>
-                        <select
-                            value={productionId}
-                            onChange={(e) => setProductionId(e.target.value)}
-                            required
-                        >
+                        <select value={productionId} onChange={(e) => setProductionId(e.target.value)} required>
                             <option value="">Select Production</option>
                             {productions.map((p) => (
                                 <option key={p.id} value={p.id}>
@@ -830,52 +915,30 @@ function SalesPage() {
                         </select>
                     </div>
                     <div className="form-group">
-                        <label>Store (FlexHub Store)</label>
-                        <select
-                            value={storeId}
-                            onChange={(e) => setStoreId(e.target.value)}
-                            required
-                        >
+                        <label>Store</label>
+                        <select value={storeId} onChange={(e) => setStoreId(e.target.value)} required>
                             <option value="">Select Store</option>
                             {stores.map((s) => (
-                                <option key={s.id} value={s.id}>
-                                    {s.name}
-                                </option>
+                                <option key={s.id} value={s.id}>{s.name}</option>
                             ))}
                         </select>
                     </div>
                     <div className="form-group">
                         <label>Marketer</label>
-                        <select
-                            value={marketerId}
-                            onChange={(e) => setMarketerId(e.target.value)}
-                            required
-                        >
+                        <select value={marketerId} onChange={(e) => setMarketerId(e.target.value)} required>
                             <option value="">Select Marketer</option>
                             {marketers.map((m) => (
-                                <option key={m.id} value={m.id}>
-                                    {m.name}
-                                </option>
+                                <option key={m.id} value={m.id}>{m.name}</option>
                             ))}
                         </select>
                     </div>
                     <div className="form-group">
                         <label>Quantity Sold</label>
-                        <input
-                            type="number"
-                            value={quantity}
-                            onChange={(e) => setQuantity(e.target.value)}
-                            required
-                        />
+                        <input type="number" value={quantity} onChange={(e) => setQuantity(e.target.value)} required />
                     </div>
                     <div className="form-group">
                         <label>Unit Price ($)</label>
-                        <input
-                            type="number"
-                            value={unitPrice}
-                            onChange={(e) => setUnitPrice(e.target.value)}
-                            required
-                        />
+                        <input type="number" value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} required />
                     </div>
                     <button type="submit">Record Sale</button>
                 </form>
@@ -895,18 +958,15 @@ function SalesPage() {
                             <th>Investor Repayment</th>
                             <th>Farmer Profit</th>
                             <th>Marketer Commission</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         {sales.map((s) => {
-                            const production = productions.find(
-                                (p) => p.id === s.productionId
-                            );
+                            const production = productions.find((p) => p.id === s.productionId);
                             const store = stores.find((st) => st.id === s.storeId);
                             const marketer = marketers.find((m) => m.id === s.marketerId);
-                            const farmer = farmers.find(
-                                (f) => f.id === production?.farmerId
-                            );
+                            const farmer = farmers.find((f) => f.id === production?.farmerId);
                             return (
                                 <tr key={s.id}>
                                     <td>{s.date}</td>
@@ -920,6 +980,9 @@ function SalesPage() {
                                     <td>${s.investorRepayment}</td>
                                     <td>${s.farmerProfit}</td>
                                     <td>${s.marketerCommission}</td>
+                                    <td>
+                                        <button onClick={() => deleteSale(s.id)} className="danger">Delete</button>
+                                    </td>
                                 </tr>
                             );
                         })}
@@ -930,7 +993,7 @@ function SalesPage() {
     );
 }
 
-// ---------- Transactions ----------
+// ---------- Transactions Page ----------
 function TransactionsPage() {
     const { transactions } = useContext(AppContext);
 
@@ -948,17 +1011,14 @@ function TransactionsPage() {
                         </tr>
                     </thead>
                     <tbody>
-                        {transactions
-                            .slice()
-                            .reverse()
-                            .map((t) => (
-                                <tr key={t.id}>
-                                    <td>{t.type}</td>
-                                    <td>{t.description}</td>
-                                    <td>${t.amount}</td>
-                                    <td>{t.date}</td>
-                                </tr>
-                            ))}
+                        {transactions.slice().reverse().map((t) => (
+                            <tr key={t.id}>
+                                <td>{t.type}</td>
+                                <td>{t.description}</td>
+                                <td>${t.amount}</td>
+                                <td>{t.date}</td>
+                            </tr>
+                        ))}
                     </tbody>
                 </table>
             </div>
@@ -966,22 +1026,77 @@ function TransactionsPage() {
     );
 }
 
-// ---------- Main App ----------
+// ---------- Main App Component ----------
 function App() {
     return (
         <Router>
-            <AppProvider>
-                <Layout>
+            <AuthProvider>
+                <DataProvider>
                     <Routes>
-                        <Route path="/" element={<Dashboard />} />
-                        <Route path="/entities" element={<EntitiesPage />} />
-                        <Route path="/investments" element={<InvestmentsPage />} />
-                        <Route path="/production" element={<ProductionPage />} />
-                        <Route path="/sales" element={<SalesPage />} />
-                        <Route path="/transactions" element={<TransactionsPage />} />
+                        <Route path="/login" element={<AuthPage />} />
+                        <Route
+                            path="/"
+                            element={
+                                <ProtectedRoute>
+                                    <Layout>
+                                        <Dashboard />
+                                    </Layout>
+                                </ProtectedRoute>
+                            }
+                        />
+                        <Route
+                            path="/entities"
+                            element={
+                                <ProtectedRoute>
+                                    <Layout>
+                                        <EntitiesPage />
+                                    </Layout>
+                                </ProtectedRoute>
+                            }
+                        />
+                        <Route
+                            path="/investments"
+                            element={
+                                <ProtectedRoute>
+                                    <Layout>
+                                        <InvestmentsPage />
+                                    </Layout>
+                                </ProtectedRoute>
+                            }
+                        />
+                        <Route
+                            path="/production"
+                            element={
+                                <ProtectedRoute>
+                                    <Layout>
+                                        <ProductionPage />
+                                    </Layout>
+                                </ProtectedRoute>
+                            }
+                        />
+                        <Route
+                            path="/sales"
+                            element={
+                                <ProtectedRoute>
+                                    <Layout>
+                                        <SalesPage />
+                                    </Layout>
+                                </ProtectedRoute>
+                            }
+                        />
+                        <Route
+                            path="/transactions"
+                            element={
+                                <ProtectedRoute>
+                                    <Layout>
+                                        <TransactionsPage />
+                                    </Layout>
+                                </ProtectedRoute>
+                            }
+                        />
                     </Routes>
-                </Layout>
-            </AppProvider>
+                </DataProvider>
+            </AuthProvider>
         </Router>
     );
 }
